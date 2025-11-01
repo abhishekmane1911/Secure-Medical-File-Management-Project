@@ -12,4 +12,7 @@ urlpatterns = [
     path("files/my-files/", views.my_medical_files, name="my-files"),
     
     path("download/<path:file_path>/", views.secure_file_download, name="secure-download"),
+    
+    path("categories/", views.FileCategoryListCreateView.as_view(), name="file-categories"),
+    path("tags/", views.FileTagListCreateView.as_view(), name="file-tags"),
 ]

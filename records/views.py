@@ -3,8 +3,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import NotAcceptable, PermissionDenied
 from django.shortcuts import get_object_or_404
 from .models import MedicalRecord
-from .serializers import MedicalRecordSerializer, MedicalFileSerializer
-from .models import MedicalFile
+from .serializers import MedicalRecordSerializer, MedicalFileSerializer, FileCategorySerializer, FileTagSerializer
+from .models import MedicalFile, FileCategory, FileTag
 from core.models import Patient
 from core.permissions import IsDoctor, IsPatient, CanAccessMedicalRecord
 from rest_framework.decorators import api_view, permission_classes
@@ -67,10 +67,12 @@ class MedicalFileListCreateView(ListCreateAPIView):
         return MedicalFile.objects.none()
 
     def create(self, request, *args, **kwargs):
-        """Handle both single and multiple file uploads"""
         try:
             patient_id = request.data.get('patient_id')
             description = request.data.get('description', 'Medical file')
+            medical_record_id = request.data.get('medical_record_id')
+            category_id = request.data.get('category_id')
+            tag_ids = request.data.getlist('tag_ids') or []
             
             if not patient_id:
                 return Response({'error': 'Patient ID required'}, status=400)
@@ -90,6 +92,20 @@ class MedicalFileListCreateView(ListCreateAPIView):
             else:
                 raise PermissionDenied("Only patients and doctors can upload files.")
             
+            medical_record = None
+            if medical_record_id:
+                try:
+                    medical_record = MedicalRecord.objects.get(id=medical_record_id, patient=patient)
+                except MedicalRecord.DoesNotExist:
+                    return Response({'error': 'Medical record not found'}, status=404)
+            
+            category = None
+            if category_id:
+                try:
+                    category = FileCategory.objects.get(id=category_id)
+                except FileCategory.DoesNotExist:
+                    return Response({'error': 'Category not found'}, status=404)
+            
             single_file = request.FILES.get('file')
             multiple_files = request.FILES.getlist('files')
             
@@ -97,9 +113,15 @@ class MedicalFileListCreateView(ListCreateAPIView):
                 medical_file = MedicalFile.objects.create(
                     patient=patient,
                     uploaded_by=user,
+                    medical_record=medical_record,
+                    category=category,
                     description=description,
                     file=single_file
                 )
+                if tag_ids:
+                    tags = FileTag.objects.filter(id__in=tag_ids)
+                    medical_file.tags.set(tags)
+                
                 serializer = self.get_serializer(medical_file)
                 return Response(serializer.data, status=201)
                 
@@ -120,10 +142,16 @@ class MedicalFileListCreateView(ListCreateAPIView):
                     medical_file = MedicalFile.objects.create(
                         patient=patient,
                         uploaded_by=user,
+                        medical_record=medical_record,
+                        category=category,
                         description=f"{description} - File {i+1}",
                         file=file,
                         upload_batch=batch_id
                     )
+                    if tag_ids:
+                        tags = FileTag.objects.filter(id__in=tag_ids)
+                        medical_file.tags.set(tags)
+                    
                     uploaded_files.append(self.get_serializer(medical_file).data)
                 
                 return Response({
@@ -137,6 +165,16 @@ class MedicalFileListCreateView(ListCreateAPIView):
                 
         except Exception as e:
             return Response({'error': str(e)}, status=400)
+
+class FileCategoryListCreateView(ListCreateAPIView):
+    queryset = FileCategory.objects.all()
+    serializer_class = FileCategorySerializer
+    permission_classes = [IsAuthenticated]
+
+class FileTagListCreateView(ListCreateAPIView):
+    queryset = FileTag.objects.all()
+    serializer_class = FileTagSerializer
+    permission_classes = [IsAuthenticated]
 
 class MedicalFileDetailView(RetrieveUpdateDestroyAPIView):
     queryset = MedicalFile.objects.all()

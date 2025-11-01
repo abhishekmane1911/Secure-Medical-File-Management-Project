@@ -109,20 +109,36 @@ class EncryptedFileSystemStorage(FileSystemStorage):
     def url(self, name):
         return f'/api/records/download/{name}/'
 
+class FileCategory(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    
+    def __str__(self):
+        return self.name
+
+class FileTag(models.Model):
+    name = models.CharField(max_length=50, unique=True)
+    color = models.CharField(max_length=7, default='#007bff')
+    
+    def __str__(self):
+        return self.name
+
 class MedicalFile(models.Model):
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='medical_files')
     uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    medical_record = models.ForeignKey('MedicalRecord', on_delete=models.SET_NULL, null=True, blank=True, related_name='attached_files')
     description = models.CharField(max_length=255)
     file = models.FileField(
         upload_to='encrypted_files/',
         storage=EncryptedFileSystemStorage(),
         validators=[validate_file_size, validate_file_type, validate_file_name]
     )
+    category = models.ForeignKey(FileCategory, on_delete=models.SET_NULL, null=True, blank=True)
+    tags = models.ManyToManyField(FileTag, blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     file_size = models.PositiveIntegerField(null=True, blank=True)
     file_type = models.CharField(max_length=100, blank=True)
-    # Group related files together
-    upload_batch = models.CharField(max_length=100, blank=True, help_text="Groups files uploaded together")
+    upload_batch = models.CharField(max_length=100, blank=True)
 
     def save(self, *args, **kwargs):
         if self.file:
